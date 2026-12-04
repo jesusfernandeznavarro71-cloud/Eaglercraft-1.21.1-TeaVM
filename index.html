@@ -11,12 +11,50 @@
 		<meta property="og:title" content="Eaglercraft 1.21.1" />
 		<meta property="og:description" content="test directory HTML page" />
 		<link type="image/png" rel="shortcut icon" href="favicon.png" />
+		<script type="text/javascript" src="analytics.js"></script>
+		<script type="text/javascript">
+			// PostHog snippet. The guard keeps it completely inert while the
+			// POSTHOG_CONFIG apiKey in analytics.js is empty, and when the
+			// visitor has Do Not Track enabled.
+			(function () {
+				var analytics = window.EaglerAnalytics;
+				if (!analytics || !analytics.isEnabled()) {
+					return;
+				}
+				var cfg = analytics.config();
+				!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.async=!0,p.src=s.api_host+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="capture identify alias people.set people.set_once set_config register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset isFeatureEnabled onFeatureFlags getFeatureFlag getFeatureFlagPayload reloadFeatureFlags getEnabledFeatures onAvailable".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+				// page_view is tracked explicitly below, so the library's own
+				// pageview capture and autocapture (which could carry element
+				// text) stay off.
+				window.posthog.init(cfg.apiKey, {
+					api_host: cfg.apiHost,
+					capture_pageview: false,
+					autocapture: false
+				});
+			})();
+		</script>
 		<script type="text/javascript" src="classes.js"></script>
 		<script type="text/javascript">
 			"use strict";
 			window.addEventListener("load", () => {
+				const analytics = window.EaglerAnalytics;
+				if (analytics) {
+					analytics.track("page_view", {
+						referrer: document.referrer || "",
+						screen_width: (window.screen && window.screen.width) || 0,
+						screen_height: (window.screen && window.screen.height) || 0
+					});
+				}
 				if(document.location.href.startsWith("file:")) {
 					alert("Load This Via HTTP!");
+					if (analytics) {
+						// The boot never starts when the page is opened from
+						// the local filesystem.
+						analytics.track("game_boot_result", {
+							success: false,
+							error_type: "file_protocol"
+						});
+					}
 				}else {
 					const relayId = Math.floor(Math.random() * 3);
 					window.eaglercraftOpts = {
@@ -40,7 +78,30 @@
 						if(s) window.eaglercraftOpts.joinServer = s;
 					}
 					
-					main();
+					if (analytics) {
+						analytics.track("game_boot_started", {});
+					}
+					try {
+						main();
+						if (analytics) {
+							analytics.track("game_boot_result", {
+								success: true,
+								error_type: "none"
+							});
+							// The game start signal: Eaglercraft renders into
+							// a canvas inside the container element.
+							analytics.watchGameStart("game_frame");
+						}
+					} catch (err) {
+						if (analytics) {
+							analytics.track("game_boot_result", {
+								success: false,
+								error_type: analytics.classifyError(err)
+							});
+						}
+						// Keep the original failure visible in the console.
+						throw err;
+					}
 				}
 			});
 		</script>
